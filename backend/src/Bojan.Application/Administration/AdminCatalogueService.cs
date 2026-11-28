@@ -1410,9 +1410,9 @@ public sealed class AdminCatalogueService(
     /// Well above what a real product needs, and low enough that a crafted body
     /// cannot turn one save into thousands of inserts.
     /// </remarks>
-    private const int MaxRows = 100;
+    private const int MaxRows = 200;
 
-    private const int MaxOptionsPerAxis = 50;
+    private const int MaxOptionsPerAxis = 200;
 
     /// <summary>
     /// Screen 107 — replaces the product's variant axes with what was posted.
