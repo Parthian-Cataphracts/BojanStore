@@ -198,7 +198,7 @@ export const HELP_GROUPS: { group: string; entries: HelpEntry[] }[] = [
         ],
       },
       {
-        href: '/settings/admin-users',
+        href: '/settings/users',
         title: 'کاربران ادمین و نقش‌ها',
         what: 'کارمندان پنل و این‌که هرکدام به کدام بخش‌ها دسترسی دارند.',
         steps: ['کاربر اضافه/حذف کنید و برای هر نقش، بخش‌های مجاز را تعیین کنید.'],
