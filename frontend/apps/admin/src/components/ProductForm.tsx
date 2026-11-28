@@ -204,7 +204,7 @@ export function ProductForm({
         stock,
         status,
         images,
-        brand: String(data.get('brand') ?? ''),
+        brand: String(data.get('brand') ?? '') || null,
         categories: pickedCategories,
         collections: pickedCollections,
         description: String(data.get('description') ?? ''),
