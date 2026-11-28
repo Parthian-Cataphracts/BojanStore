@@ -133,7 +133,7 @@ export function ProductForm({
    * reason — a tile click is not a submit and has no form to read off the
    * event.
    */
-  async function persist(): Promise<string | null> {
+  async function persist(opts?: { skipPrice?: boolean }): Promise<string | null> {
     const form = formRef.current;
     if (!form) return null;
 
@@ -157,7 +157,7 @@ export function ProductForm({
     // Required only while nothing else can price the product. Once its
     // combinations carry prices, this is a display figure — and a negative or
     // unreadable one is still wrong, which is what the second clause catches.
-    if (!variantPriced && (!Number.isFinite(price) || price <= 0)) {
+    if (!variantPriced && !opts?.skipPrice && (!Number.isFinite(price) || price <= 0)) {
       next.price = 'قیمت را وارد کنید.';
     } else if (Number.isFinite(price) && price < 0) {
       next.price = 'قیمت نمی‌تواند منفی باشد.';
@@ -272,7 +272,8 @@ export function ProductForm({
    */
   async function saveAndOpen(slug: string) {
     setOpening(slug);
-    const id = await persist();
+    const skipPrice = slug === 'variants' || slug === 'pricing';
+    const id = await persist({ skipPrice });
 
     if (id) {
       router.replace(`/products/${id}/${slug}`);
