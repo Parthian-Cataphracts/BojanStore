@@ -578,7 +578,14 @@ provision_tls() {
   # still valid is kept and merely re-installed, so nothing reaches Let's
   # Encrypt until one is actually due. This used to return early when a
   # certificate already existed, which left the rewritten vhost http-only.
-  local -a args=(--nginx --non-interactive --agree-tos --keep-until-expiring --redirect "${names[@]}")
+  #
+  # --expand because the name set here can be a superset of an existing
+  # certificate's — a box first certified for the apex and panel, then re-run
+  # once www resolves. Without it certbot stops non-interactively to ask whether
+  # to replace the narrower certificate, provision_tls reports failure, and the
+  # http-only vhost is what stays live. The names are already filtered to ones
+  # that resolve, so expanding only ever adds a name Let's Encrypt can reach.
+  local -a args=(--nginx --non-interactive --agree-tos --expand --keep-until-expiring --redirect "${names[@]}")
 
   # Re-checked here and not only where it was typed: this also runs from
   # `b-ui domain`, and an address that a previous install already wrote into
