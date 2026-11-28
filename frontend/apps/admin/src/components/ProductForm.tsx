@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button, Checkbox, FormStatus, Icon, Input, Select, Textarea, cn, normalizeDigitsInput } from '@bojan/ui';
 import { FormLayout, FormSection } from './FormLayout';
 import { ProductTools } from './product/ProductTools';
@@ -103,9 +103,11 @@ export function ProductForm({
     saved,
   });
 
-  const [showDraftBanner, setShowDraftBanner] = useState(() => {
-    try { return hasDraft(); } catch { return false; }
-  });
+  const [showDraftBanner, setShowDraftBanner] = useState(false);
+
+  useEffect(() => {
+    if (hasDraft()) setShowDraftBanner(true);
+  }, []);
 
   /**
    * Uploads what was picked and appends the URLs the API issued.
