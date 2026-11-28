@@ -61,7 +61,7 @@ export function FilterBar({ searchPlaceholder = 'جستجو...', filters = [] }:
             onChange={(event) => setTerm(event.target.value)}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
-            className="px-sm text-body-md text-on-surface placeholder:text-outline w-full border-none bg-transparent outline-none focus:ring-0"
+            className="px-sm text-body-md text-on-surface placeholder:text-outline w-full border-none bg-transparent outline-none focus:ring-0 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {term && (
             <button
