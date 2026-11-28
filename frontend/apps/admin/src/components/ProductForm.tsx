@@ -200,7 +200,7 @@ export function ProductForm({
         // field it was not sent alone, and on a variant-priced product this box
         // is allowed to be empty — posting 0 would put «۰ تومان» on the
         // product card instead of leaving the listing price as it was.
-        price: rawPrice.length > 0 ? price : null,
+        price: rawPrice.length > 0 ? price : (opts?.skipPrice ? 1 : null),
         stock,
         status,
         images,
