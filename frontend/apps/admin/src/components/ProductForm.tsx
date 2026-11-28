@@ -1,12 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button, Checkbox, FormStatus, Icon, Input, Select, Textarea, cn, normalizeDigitsInput } from '@bojan/ui';
 import { FormLayout, FormSection } from './FormLayout';
 import { ProductTools } from './product/ProductTools';
 import { SlugPicker } from './SlugPicker';
 import { postJson } from '@/lib/submit';
+import { useFormGuard } from '@/hooks/useFormGuard';
 import type { AdminProductDto, CatalogueOptionDto } from '@/lib/api/types';
 
 type Errors = Partial<Record<'title' | 'sku' | 'price' | 'stock' | 'categories' | 'form', string>>;
@@ -80,6 +81,32 @@ export function ProductForm({
   // is not a submit — there is no event to read the form off.
   const formRef = useRef<HTMLFormElement>(null);
 
+  const storageKey = product ? `product-draft-${product.id}` : 'product-draft-new';
+
+  const getExtraState = useCallback(
+    () => ({ status, images, pickedCategories, pickedCollections }),
+    [status, images, pickedCategories, pickedCollections],
+  );
+
+  const setExtraState = useCallback((state: Record<string, unknown>) => {
+    if (Array.isArray(state.pickedCategories)) setPickedCategories(state.pickedCategories as string[]);
+    if (Array.isArray(state.pickedCollections)) setPickedCollections(state.pickedCollections as string[]);
+    if (Array.isArray(state.images)) setImages(state.images as string[]);
+    if (typeof state.status === 'string') setStatus(state.status as ProductStatus);
+  }, []);
+
+  const { hasDraft, restoreDraft, discardDraft, markDirty } = useFormGuard({
+    storageKey,
+    formRef,
+    getExtraState,
+    setExtraState,
+    saved,
+  });
+
+  const [showDraftBanner, setShowDraftBanner] = useState(() => {
+    try { return hasDraft(); } catch { return false; }
+  });
+
   /**
    * Uploads what was picked and appends the URLs the API issued.
    *
@@ -113,6 +140,7 @@ export function ProductForm({
       }
 
       setImages((current) => [...current, ...uploaded]);
+      markDirty();
     } catch (cause) {
       setImageError(cause instanceof Error ? cause.message : 'بارگذاری تصویر انجام نشد.');
     } finally {
@@ -285,6 +313,28 @@ export function ProductForm({
 
   return (
     <form ref={formRef} onSubmit={submit} noValidate>
+      {showDraftBanner && (
+        <div className="mb-md gap-sm border-warning/40 bg-warning-container text-on-warning-container flex items-center rounded-xl border p-md">
+          <Icon name="history" size={20} className="shrink-0" />
+          <span className="text-body-md flex-1">پیش‌نویس ذخیره‌نشده‌ای از قبل وجود دارد. بازیابی شود؟</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => { restoreDraft(); setShowDraftBanner(false); }}
+          >
+            بازیابی
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => { discardDraft(); setShowDraftBanner(false); }}
+          >
+            نادیده بگیر
+          </Button>
+        </div>
+      )}
       <FormLayout
         aside={
           <>
@@ -294,7 +344,7 @@ export function ProductForm({
                   <button
                     key={option}
                     type="button"
-                    onClick={() => setStatus(option)}
+                    onClick={() => { setStatus(option); markDirty(); }}
                     className={cn(
                       'flex items-center gap-sm rounded-lg border p-sm text-start transition-colors',
                       status === option
@@ -333,7 +383,7 @@ export function ProductForm({
                       <button
                         type="button"
                         aria-label="حذف تصویر"
-                        onClick={() => setImages((current) => current.filter((item) => item !== src))}
+                        onClick={() => { setImages((current) => current.filter((item) => item !== src)); markDirty(); }}
                         className="absolute end-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-inverse-surface/70 text-inverse-on-surface"
                       >
                         <Icon name="close" size={14} />
@@ -422,7 +472,7 @@ export function ProductForm({
             hint="اولین دسته‌بندی، دسته‌بندی اصلی محصول است."
             options={categories}
             value={pickedCategories}
-            onChange={setPickedCategories}
+            onChange={(v: string[]) => { setPickedCategories(v); markDirty(); }}
             placeholder="انتخاب کنید"
             primaryHint="اصلی"
             {...(errors.categories ? { error: errors.categories } : null)}
@@ -439,7 +489,7 @@ export function ProductForm({
             hint="محصول می‌تواند در چند کالکشن باشد یا در هیچ‌کدام."
             options={collections}
             value={pickedCollections}
-            onChange={setPickedCollections}
+            onChange={(v: string[]) => { setPickedCollections(v); markDirty(); }}
             placeholder="انتخاب کنید (اختیاری)"
           />
 
