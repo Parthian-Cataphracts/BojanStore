@@ -302,8 +302,7 @@ export function ProductForm({
    */
   async function saveAndOpen(slug: string) {
     setOpening(slug);
-    const skipPrice = slug === 'variants' || slug === 'pricing';
-    const id = await persist({ skipPrice });
+    const id = await persist({ skipPrice: true });
 
     if (id) {
       router.replace(`/products/${id}/${slug}`);
