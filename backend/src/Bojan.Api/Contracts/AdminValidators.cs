@@ -611,7 +611,7 @@ public sealed class AdminUserTwoFactorValidator : AbstractValidator<AdminUserTwo
 public sealed class SaveVariantsValidator : AbstractValidator<SaveVariantsRequest>
 {
     private const int MaxAxes = 100;
-    private const int MaxOptionsPerAxis = 50;
+    private const int MaxOptionsPerAxis = 200;
 
     public SaveVariantsValidator()
     {
@@ -638,7 +638,7 @@ public sealed class SaveVariantsValidator : AbstractValidator<SaveVariantsReques
 
 public sealed class SaveSkusValidator : AbstractValidator<SaveSkusRequest>
 {
-    private const int MaxSkus = 100;
+    private const int MaxSkus = 200;
 
     public SaveSkusValidator()
     {
