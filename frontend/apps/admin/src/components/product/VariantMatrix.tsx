@@ -311,12 +311,12 @@ export function VariantMatrix({
               <Button
                 type="button"
                 icon="add"
-                variant="outline"
+                variant="primary"
                 onClick={addAxis}
                 disabled={!axisLabel.trim() || !normaliseKey(axisKey)}
                 className="self-end"
               >
-                افزودن
+                افزودن محور
               </Button>
             </div>
           </div>
@@ -656,11 +656,11 @@ function AxisEditor({
           <Button
             type="button"
             icon="add"
-            variant="ghost"
+            variant="secondary"
             onClick={add}
             disabled={!canAdd}
           >
-            افزودن
+            افزودن گزینه
           </Button>
         </div>
       </div>
