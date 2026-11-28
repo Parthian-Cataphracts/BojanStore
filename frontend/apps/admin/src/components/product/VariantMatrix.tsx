@@ -169,28 +169,30 @@ export function VariantMatrix({
   }
 
   /**
-   * Moves one option earlier or later within its axis.
+   * Moves the option `fromKey` to where `toKey` currently sits within its axis,
+   * sliding the rest along rather than swapping the pair — so dragging a chip
+   * across several others lands it between them, not in a straight exchange.
    *
    * The stored order of `options` is the order the storefront lists them in and
-   * the order the combinations below are generated in, so letting the operator
-   * reorder here is what sets the arrangement everywhere — no separate sort.
+   * the order the combinations below are generated in, so reordering here is
+   * what sets the arrangement everywhere — there is no separate sort to keep in
+   * step with it.
    */
-  function moveOption(axisKeyToUpdate: string, optionKey: string, direction: 'earlier' | 'later') {
+  function reorderOption(axisKeyToUpdate: string, fromKey: string, toKey: string) {
+    if (fromKey === toKey) return;
     setSaved(false);
     setAxes((current) =>
       current.map((axis) => {
         if (axis.key !== axisKeyToUpdate) return axis;
 
-        const index = axis.options.findIndex((option) => option.key === optionKey);
-        const target = direction === 'earlier' ? index - 1 : index + 1;
-        if (index === -1 || target < 0 || target >= axis.options.length) return axis;
+        const from = axis.options.findIndex((option) => option.key === fromKey);
+        const to = axis.options.findIndex((option) => option.key === toKey);
+        if (from === -1 || to === -1) return axis;
 
         const options = [...axis.options];
-        const moved = options[index];
-        const other = options[target];
-        if (!moved || !other) return axis;
-        options[index] = other;
-        options[target] = moved;
+        const [moved] = options.splice(from, 1);
+        if (!moved) return axis;
+        options.splice(to, 0, moved);
         return { ...axis, options };
       }),
     );
@@ -333,7 +335,7 @@ export function VariantMatrix({
             onAddOption={(option) => addOption(axis.key, option)}
             onToggleOption={(optionKey) => toggleOption(axis.key, optionKey)}
             onRemoveOption={(optionKey) => removeOption(axis.key, optionKey)}
-            onMoveOption={(optionKey, direction) => moveOption(axis.key, optionKey, direction)}
+            onReorderOption={(fromKey, toKey) => reorderOption(axis.key, fromKey, toKey)}
             onRemove={() => {
               setSaved(false);
               setAxes((current) => current.filter((item) => item.key !== axis.key));
@@ -522,19 +524,26 @@ function AxisEditor({
   onAddOption,
   onToggleOption,
   onRemoveOption,
-  onMoveOption,
+  onReorderOption,
   onRemove,
 }: {
   axis: AdminVariantAxisDto;
   onAddOption: (option: AdminVariantOptionDto) => void;
   onToggleOption: (optionKey: string) => void;
   onRemoveOption: (optionKey: string) => void;
-  onMoveOption: (optionKey: string, direction: 'earlier' | 'later') => void;
+  onReorderOption: (fromKey: string, toKey: string) => void;
   onRemove: () => void;
 }) {
   const [label, setLabel] = useState('');
   const [key, setKey] = useState('');
   const [hex, setHex] = useState('#EFE3D0');
+
+  // Drag-to-reorder state: the chip being dragged, and the one the pointer is
+  // currently over. The move is committed on drop rather than live on every
+  // dragover — one reorder, no chance of the row jittering under the cursor —
+  // and these two just drive the "lifted" and "drop here" styling in between.
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
 
   const normalised = key
     .trim()
@@ -578,13 +587,70 @@ function AxisEditor({
 
       <div className="flex flex-wrap gap-sm">
         {axis.options.map((option, index) => (
-          <span key={option.key} className="flex items-center">
+          <span
+            key={option.key}
+            onDragOver={(event) => {
+              // Allowing the drop is what lets this chip be a target; marking it
+              // as the one under the pointer drives the "drop here" ring.
+              if (!dragKey || dragKey === option.key) return;
+              event.preventDefault();
+              setOverKey(option.key);
+            }}
+            onDragLeave={() => setOverKey((current) => (current === option.key ? null : current))}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (dragKey) onReorderOption(dragKey, option.key);
+              setDragKey(null);
+              setOverKey(null);
+            }}
+            className={cn(
+              'flex items-center rounded-full transition-[opacity,box-shadow]',
+              dragKey === option.key && 'opacity-40',
+              overKey === option.key && dragKey !== option.key && 'ring-2 ring-primary ring-offset-1',
+            )}
+          >
+            {/*
+              The one draggable part, so a click on the label still toggles the
+              option rather than starting a drag. It is also a focusable button
+              with arrow-key handling, so the order is reachable without a
+              pointer at all — right moves the chip one place earlier in the RTL
+              row, left one place later.
+            */}
+            <button
+              type="button"
+              draggable
+              onDragStart={(event) => {
+                setDragKey(option.key);
+                event.dataTransfer.effectAllowed = 'move';
+                // Firefox refuses to start a drag unless some data is set.
+                event.dataTransfer.setData('text/plain', option.key);
+              }}
+              onDragEnd={() => {
+                setDragKey(null);
+                setOverKey(null);
+              }}
+              onKeyDown={(event) => {
+                const earlier = axis.options[index - 1];
+                const later = axis.options[index + 1];
+                if (event.key === 'ArrowRight' && earlier) {
+                  event.preventDefault();
+                  onReorderOption(option.key, earlier.key);
+                } else if (event.key === 'ArrowLeft' && later) {
+                  event.preventDefault();
+                  onReorderOption(option.key, later.key);
+                }
+              }}
+              aria-label={`جابه‌جایی ${option.label} — بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید`}
+              className="flex cursor-grab items-center rounded-s-full border border-outline-variant px-xs py-sm text-on-surface-variant transition-colors hover:bg-surface-variant active:cursor-grabbing"
+            >
+              <Icon name="drag_indicator" size={16} />
+            </button>
             <button
               type="button"
               aria-pressed={option.available}
               onClick={() => onToggleOption(option.key)}
               className={cn(
-                'flex items-center gap-xs rounded-s-full border px-md py-sm text-label-md font-medium transition-colors',
+                'flex items-center gap-xs border border-s-0 px-md py-sm text-label-md font-medium transition-colors',
                 option.available
                   ? 'border-primary bg-soft-mint/40 text-primary'
                   : 'border-outline-variant bg-surface-container text-on-surface hover:bg-surface-variant',
@@ -598,29 +664,6 @@ function AxisEditor({
                 />
               ) : null}
               {option.label}
-            </button>
-            {/*
-              Reorder controls — chevrons point the way the chip moves in the
-              RTL row: «قبل‌تر» slides it toward the start (right), «بعدتر»
-              toward the end (left). Disabled at the ends so order stays stable.
-            */}
-            <button
-              type="button"
-              onClick={() => onMoveOption(option.key, 'earlier')}
-              disabled={index === 0}
-              aria-label={`جابه‌جایی ${option.label} به قبل`}
-              className="border border-s-0 border-outline-variant px-xs py-sm text-on-surface-variant transition-colors hover:bg-surface-variant disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            >
-              <Icon name="chevron_right" size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onMoveOption(option.key, 'later')}
-              disabled={index === axis.options.length - 1}
-              aria-label={`جابه‌جایی ${option.label} به بعد`}
-              className="border border-s-0 border-outline-variant px-xs py-sm text-on-surface-variant transition-colors hover:bg-surface-variant disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            >
-              <Icon name="chevron_left" size={16} />
             </button>
             <button
               type="button"
