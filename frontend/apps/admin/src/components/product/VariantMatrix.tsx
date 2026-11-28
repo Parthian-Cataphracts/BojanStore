@@ -168,6 +168,34 @@ export function VariantMatrix({
     );
   }
 
+  /**
+   * Moves one option earlier or later within its axis.
+   *
+   * The stored order of `options` is the order the storefront lists them in and
+   * the order the combinations below are generated in, so letting the operator
+   * reorder here is what sets the arrangement everywhere — no separate sort.
+   */
+  function moveOption(axisKeyToUpdate: string, optionKey: string, direction: 'earlier' | 'later') {
+    setSaved(false);
+    setAxes((current) =>
+      current.map((axis) => {
+        if (axis.key !== axisKeyToUpdate) return axis;
+
+        const index = axis.options.findIndex((option) => option.key === optionKey);
+        const target = direction === 'earlier' ? index - 1 : index + 1;
+        if (index === -1 || target < 0 || target >= axis.options.length) return axis;
+
+        const options = [...axis.options];
+        const moved = options[index];
+        const other = options[target];
+        if (!moved || !other) return axis;
+        options[index] = other;
+        options[target] = moved;
+        return { ...axis, options };
+      }),
+    );
+  }
+
   /** What one combination costs and how many are held, priced if never set. */
   function cellFor(combination: string): Cell {
     return pricing[combination] ?? { price: basePrice, stock: 0, compareAt: 0 };
@@ -305,6 +333,7 @@ export function VariantMatrix({
             onAddOption={(option) => addOption(axis.key, option)}
             onToggleOption={(optionKey) => toggleOption(axis.key, optionKey)}
             onRemoveOption={(optionKey) => removeOption(axis.key, optionKey)}
+            onMoveOption={(optionKey, direction) => moveOption(axis.key, optionKey, direction)}
             onRemove={() => {
               setSaved(false);
               setAxes((current) => current.filter((item) => item.key !== axis.key));
@@ -493,12 +522,14 @@ function AxisEditor({
   onAddOption,
   onToggleOption,
   onRemoveOption,
+  onMoveOption,
   onRemove,
 }: {
   axis: AdminVariantAxisDto;
   onAddOption: (option: AdminVariantOptionDto) => void;
   onToggleOption: (optionKey: string) => void;
   onRemoveOption: (optionKey: string) => void;
+  onMoveOption: (optionKey: string, direction: 'earlier' | 'later') => void;
   onRemove: () => void;
 }) {
   const [label, setLabel] = useState('');
@@ -546,7 +577,7 @@ function AxisEditor({
       </legend>
 
       <div className="flex flex-wrap gap-sm">
-        {axis.options.map((option) => (
+        {axis.options.map((option, index) => (
           <span key={option.key} className="flex items-center">
             <button
               type="button"
@@ -567,6 +598,29 @@ function AxisEditor({
                 />
               ) : null}
               {option.label}
+            </button>
+            {/*
+              Reorder controls — chevrons point the way the chip moves in the
+              RTL row: «قبل‌تر» slides it toward the start (right), «بعدتر»
+              toward the end (left). Disabled at the ends so order stays stable.
+            */}
+            <button
+              type="button"
+              onClick={() => onMoveOption(option.key, 'earlier')}
+              disabled={index === 0}
+              aria-label={`جابه‌جایی ${option.label} به قبل`}
+              className="border border-s-0 border-outline-variant px-xs py-sm text-on-surface-variant transition-colors hover:bg-surface-variant disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              <Icon name="chevron_right" size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveOption(option.key, 'later')}
+              disabled={index === axis.options.length - 1}
+              aria-label={`جابه‌جایی ${option.label} به بعد`}
+              className="border border-s-0 border-outline-variant px-xs py-sm text-on-surface-variant transition-colors hover:bg-surface-variant disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              <Icon name="chevron_left" size={16} />
             </button>
             <button
               type="button"
