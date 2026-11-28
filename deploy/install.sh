@@ -297,9 +297,21 @@ configure_web() {
     TLS_READY=1
   else
     TLS_READY=''
+    # certbot reloads nginx itself when it succeeds. When it cannot run — DNS
+    # not pointed here yet — the freshly written vhost has only been validated,
+    # not loaded, so bring the site up over plain http in the meantime.
+    reload_nginx
+    ok "nginx serving ${domain} and admin.${domain} over http"
   fi
 
   configure_firewall
+}
+
+# A reload keeps the old workers serving until the new config is live, so a
+# valid change never drops a request; the restart is the fallback for the first
+# time nginx comes up, when there is nothing to reload.
+reload_nginx() {
+  systemctl reload nginx 2>/dev/null || systemctl restart nginx
 }
 
 # One vhost, two server names.
@@ -354,10 +366,6 @@ limit_conn_status 429;
 # Rejections are ordinary here, so they are logged at a level that does not
 # make an access spike look like an outage.
 limit_req_log_level warn;
-
-# Version numbers on error pages and in the Server header tell an attacker
-# which advisories to try.
-server_tokens off;
 NGINXLIMITS
 
   ok "nginx rate limits installed"
@@ -371,7 +379,15 @@ write_vhost() {
   api_port="$(value_of API_PORT 7001)"
 
   info "Writing $VHOST"
-  cat > "$VHOST" <<NGINX
+
+  # A quoted heredoc: every line below is written to the file verbatim, so
+  # nginx's own $variables and the backticks in these comments are literal
+  # rather than things the shell expands. The only values this file interpolates
+  # are the domain and the three container ports; they go in as __PLACEHOLDERS__
+  # substituted immediately after, which is the one and only expansion and has
+  # no per-$ escaping to get wrong. An unquoted heredoc here ran a comment's
+  # `nodelay` as a shell command and would silently eat any $var left unescaped.
+  cat > "$VHOST" <<'NGINX'
 # Managed by deploy/install.sh — edits are overwritten on the next run.
 
 # The forwarded headers are scoped to these two servers rather than declared at
@@ -388,10 +404,16 @@ write_vhost() {
 server {
     listen 80;
     listen [::]:80;
-    # Not admin.${domain} — naming it here as well would make this the first
+    # Not admin.__DOMAIN__ — naming it here as well would make this the first
     # block matching that name, and nginx would answer the panel's subdomain
     # with the storefront.
-    server_name ${domain} www.${domain};
+    server_name __DOMAIN__ www.__DOMAIN__;
+
+    # Version numbers on error pages and in the Server header tell an attacker
+    # which advisories to try. Declared per server, not once in the http
+    # context, so it overrides the distro nginx.conf's own default instead of
+    # colliding with it — two server_tokens in one context is a fatal duplicate.
+    server_tokens off;
 
     # Slowloris: a request whose headers or body arrive one byte at a time ties
     # up a worker slot for as long as the client cares to hold it. These say how
@@ -407,10 +429,10 @@ server {
     # worker pool open.
     limit_conn bojan_conn 40;
 
-    proxy_set_header Host              \$host;
-    proxy_set_header X-Real-IP         \$remote_addr;
-    proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 
     # A slow upstream must not become a queue of held connections here. Without
     # these, nginx waits sixty seconds by default for a Next.js process that is
@@ -426,7 +448,7 @@ server {
     # that is reachable from outside at all.
     location /media/ {
         limit_req zone=bojan_media burst=40 nodelay;
-        proxy_pass http://127.0.0.1:${api_port};
+        proxy_pass http://127.0.0.1:__API_PORT__;
     }
 
     # certbot rewrites this block to redirect to https once it has a
@@ -438,9 +460,9 @@ server {
         # exhaustion by a politer route.
         limit_req zone=bojan_pages burst=60 nodelay;
 
-        proxy_pass http://127.0.0.1:${storefront_port};
+        proxy_pass http://127.0.0.1:__STOREFRONT_PORT__;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade    \$http_upgrade;
+        proxy_set_header Upgrade    $http_upgrade;
         proxy_set_header Connection "upgrade";
     }
 }
@@ -448,7 +470,9 @@ server {
 server {
     listen 80;
     listen [::]:80;
-    server_name admin.${domain};
+    server_name admin.__DOMAIN__;
+
+    server_tokens off;
 
     # The panel is where uploads are made; the default of 1m rejects a photo
     # from any recent phone.
@@ -463,10 +487,10 @@ server {
 
     limit_conn bojan_conn 40;
 
-    proxy_set_header Host              \$host;
-    proxy_set_header X-Real-IP         \$remote_addr;
-    proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 
     proxy_connect_timeout 5s;
     proxy_send_timeout    60s;
@@ -474,18 +498,28 @@ server {
 
     location /media/ {
         limit_req zone=bojan_media burst=40 nodelay;
-        proxy_pass http://127.0.0.1:${api_port};
+        proxy_pass http://127.0.0.1:__API_PORT__;
     }
 
     location / {
         limit_req zone=bojan_pages burst=60 nodelay;
-        proxy_pass http://127.0.0.1:${admin_port};
+        proxy_pass http://127.0.0.1:__ADMIN_PORT__;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade    \$http_upgrade;
+        proxy_set_header Upgrade    $http_upgrade;
         proxy_set_header Connection "upgrade";
     }
 }
 NGINX
+
+  # The placeholders are the only shell-supplied values in the file. `|` as the
+  # sed delimiter so a value is never mistaken for the expression's separator;
+  # the domain and ports contain none of it anyway.
+  sed -i \
+    -e "s|__DOMAIN__|${domain}|g" \
+    -e "s|__STOREFRONT_PORT__|${storefront_port}|g" \
+    -e "s|__ADMIN_PORT__|${admin_port}|g" \
+    -e "s|__API_PORT__|${api_port}|g" \
+    "$VHOST"
 
   # The default site answers on the same port and would win for any name this
   # file does not list, which is how a fresh box serves "Welcome to nginx" to
@@ -493,13 +527,16 @@ NGINX
   rm -f /etc/nginx/sites-enabled/default
   ln -sf "$VHOST" /etc/nginx/sites-enabled/bojan
 
-  if nginx -t >/dev/null 2>&1; then
-    systemctl reload nginx 2>/dev/null || systemctl restart nginx
-    ok "nginx serving ${domain} and admin.${domain}"
-  else
+  # Validate, but do not reload here. On a redeploy the running nginx is still
+  # serving the previous config — which for a live site includes the 443 blocks
+  # certbot added — and reloading this http-only file would drop https until TLS
+  # is put back. provision_tls reloads once, with the certificate in place;
+  # configure_web brings the site up over http only when that step cannot run.
+  if ! nginx -t >/dev/null 2>&1; then
     nginx -t
     die "nginx rejected the generated configuration — the output above says why."
   fi
+  ok "nginx configuration for ${domain} and admin.${domain} written"
 }
 
 # Certificates for both names, and the redirect to https.
@@ -512,11 +549,6 @@ provision_tls() {
   local email; email="$(value_of TLS_CONTACT_EMAIL)"
 
   step "TLS certificate"
-
-  if certbot certificates 2>/dev/null | grep -q "Domains:.*\b${domain}\b"; then
-    ok "A certificate for ${domain} already exists."
-    return 0
-  fi
 
   # Only names that resolve. Let's Encrypt validates every name in the request
   # and fails the whole certificate if any one of them cannot be reached — so
@@ -538,7 +570,15 @@ provision_tls() {
     return 1
   fi
 
-  local -a args=(--nginx --non-interactive --agree-tos --redirect "${names[@]}")
+  # One certbot call covers both a first install and every redeploy. The nginx
+  # plugin is what writes the 443 server blocks and the http->https redirect
+  # into the vhost, and write_vhost has just overwritten that vhost — so this
+  # has to run every time to put them back, not only when the certificate is
+  # new. --keep-until-expiring is what makes repeating it safe: a certificate
+  # still valid is kept and merely re-installed, so nothing reaches Let's
+  # Encrypt until one is actually due. This used to return early when a
+  # certificate already existed, which left the rewritten vhost http-only.
+  local -a args=(--nginx --non-interactive --agree-tos --keep-until-expiring --redirect "${names[@]}")
 
   # Re-checked here and not only where it was typed: this also runs from
   # `b-ui domain`, and an address that a previous install already wrote into
@@ -555,11 +595,11 @@ provision_tls() {
   fi
 
   if certbot "${args[@]}"; then
-    ok "Certificate issued; http now redirects to https."
+    ok "Certificate in place; http redirects to https."
     return 0
   fi
 
-  warn "certbot could not issue a certificate — its output above says why."
+  warn "certbot could not put a certificate in place — its output above says why."
   info "The site is up over http meanwhile. Retry with:  b-ui ssl"
   return 1
 }
