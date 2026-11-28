@@ -51,7 +51,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             until globals.css has parsed, and the whole nav is icons. */}
         <link
           rel="preload"
-          href="/fonts/material-symbols.woff2?v=c45e3c3c"
+          href="/fonts/material-symbols.woff2?v=b8e47c11"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
