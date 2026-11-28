@@ -503,7 +503,7 @@ function AxisEditor({
           <Badge tone="neutral">{axis.kind === 'swatch' ? 'رنگی' : 'متنی'}</Badge>
         </div>
         <IconButton
-          icon="delete_outline"
+          icon="delete"
           label={`حذف محور ${axis.label}`}
           onClick={onRemove}
           className="text-on-surface-variant hover:bg-error-container hover:text-error"
