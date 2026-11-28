@@ -56,7 +56,7 @@ export default async function BranchesPage() {
                 {b.city ? <p className="text-body-md text-on-surface-variant">{b.city}</p> : null}
                 {b.address ? (
                   <p className="text-body-md text-on-surface flex items-start gap-2">
-                    <Icon name="location_on" className="text-primary mt-0.5 shrink-0 text-[20px]" />
+                    <Icon name="place" className="text-primary mt-0.5 shrink-0 text-[20px]" />
                     <span>{b.address}</span>
                   </p>
                 ) : null}
