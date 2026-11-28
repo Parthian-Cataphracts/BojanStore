@@ -82,7 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         */}
         <link
           rel="preload"
-          href="/fonts/material-symbols.woff2?v=b8e47c11"
+          href="/fonts/material-symbols.woff2?v=dd3cea4f"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
